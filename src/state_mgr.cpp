@@ -17,6 +17,15 @@ namespace {
     constexpr size_t kAudioControl2Offset = kMotorPowerLevelOffset + sizeof(uint8_t);
     constexpr size_t kHapticLowPassFilterOffset = offsetof(SetStateData, LightFadeAnimation) - 2 * sizeof(uint8_t);
     constexpr size_t kPlayerIndicatorsOffset = offsetof(SetStateData, LedRed) - sizeof(uint8_t);
+
+    // Cached player-indicator suppression decision. The low 5 bits of the
+    // PlayerIndicators byte hold the PlayerLight pattern; only those are ever a
+    // valid value (0x00-0x1F), so 0xFF is a safe "not yet computed" sentinel that
+    // forces a recompute on the first packet. The decision is refreshed only when
+    // the requested pattern actually changes, keeping the hot state_set() path off
+    // the popcount work on every outgoing report.
+    uint8_t cached_player_bits = 0xFF;
+    bool suppress_player_led = false;
 }
 
 static constexpr uint8_t state_init_data[63] = {
@@ -46,6 +55,23 @@ void state_set(uint8_t *data, const uint8_t size) {
         printf("[StateMgr] Warning: State Set over 63 bytes\n");
     }
     memcpy(data, &state, size);
+
+    // Suppress the player-1 touchpad indicator. The connected controller is always
+    // shown as player 1, a single lit LED (e.g. center PlayerLight3 / 0x04), so we
+    // clear the PlayerLight bits only when exactly one LED is requested. Multi-LED
+    // patterns (player 2-5) are left intact so they still display. The decision is
+    // cached and recomputed only when the requested pattern changes.
+    if (size > kPlayerIndicatorsOffset && get_config().suppress_single_player_led) {
+        const uint8_t player_bits = data[kPlayerIndicatorsOffset] & 0x1F;
+        if (player_bits != cached_player_bits) {
+            // Exactly one bit set => a single LED => suppress; power-of-two test.
+            suppress_player_led = player_bits != 0 && (player_bits & (player_bits - 1)) == 0;
+            cached_player_bits = player_bits;
+        }
+        if (suppress_player_led) {
+            data[kPlayerIndicatorsOffset] &= ~0x1F;
+        }
+    }
 }
 
 void state_update(const uint8_t *data, const uint8_t size) {

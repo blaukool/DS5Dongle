@@ -26,6 +26,7 @@ struct __attribute__((packed)) Config_body {
     uint8_t disable_mic; // bool: 0 enable (default), 1 disable controller mic
     uint8_t disable_speaker; // bool: 0 enable (default), 1 disable speaker/headset
     uint8_t enable_wake; // bool: 0 disabled (default), 1 wake host on PS press (USB remote wakeup)
+    uint8_t suppress_single_player_led; // bool: 0 disable, 1 enable (default) - hide player LED when only one indicator light is lit
 };
 
 struct __attribute__((packed)) Config {
