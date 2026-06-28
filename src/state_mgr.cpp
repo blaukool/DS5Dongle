@@ -4,10 +4,25 @@
 
 #include "state_mgr.h"
 
+#include <cstddef>
 #include <cstring>
 
 #include "config.h"
 #include "utils.h"
+
+namespace {
+    // Player-indicator byte: its low 5 bits hold the PlayerLight pattern and it
+    // sits just before LedRed in SetStateData.
+    constexpr size_t kPlayerIndicatorsOffset = offsetof(SetStateData, LedRed) - sizeof(uint8_t);
+
+    // Cached player-indicator suppression decision, keyed by the requested
+    // PlayerLight pattern. Only the low 5 bits are ever valid (0x00-0x1F), so 0xFF
+    // is a safe "not yet computed" sentinel that forces a recompute on the first
+    // packet. Refreshed only when the pattern changes, keeping the hot state_set()
+    // path off the popcount on every outgoing report.
+    uint8_t cached_player_bits = 0xFF;
+    bool suppress_player_led = false;
+}
 
 static constexpr SetStateData state_init_data = {
     // 0xfd
@@ -81,6 +96,23 @@ void state_set(uint8_t *data, const uint8_t size) {
         printf("[StateMgr] Warning: State Set over 63 bytes\n");
     }
     memcpy(data, &state, size);
+
+    // Suppress the player-1 indicator. The connected controller is always shown as
+    // player 1, a single lit LED (e.g. center PlayerLight3 / 0x04), so we clear the
+    // PlayerLight bits only when exactly one LED is requested. Multi-LED patterns
+    // (player 2-5) are left intact so they still display. The decision is cached
+    // and recomputed only when the requested pattern changes.
+    if (size > kPlayerIndicatorsOffset && get_config().suppress_single_player_led) {
+        const uint8_t player_bits = data[kPlayerIndicatorsOffset] & 0x1F;
+        if (player_bits != cached_player_bits) {
+            // Exactly one bit set => a single LED => suppress; power-of-two test.
+            suppress_player_led = player_bits != 0 && (player_bits & (player_bits - 1)) == 0;
+            cached_player_bits = player_bits;
+        }
+        if (suppress_player_led) {
+            data[kPlayerIndicatorsOffset] &= ~0x1F;
+        }
+    }
 }
 
 void state_update(const uint8_t *data, const uint8_t size) {

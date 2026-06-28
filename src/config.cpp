@@ -114,6 +114,10 @@ void config_valid() {
         body->lock_volume = 0;
         printf("[Config] lock_volume is invalid\n");
     }
+    if (body->suppress_single_player_led > 1) {
+        body->suppress_single_player_led = 1;
+        printf("[Config] suppress_single_player_led is invalid\n");
+    }
 }
 
 void config_load() {

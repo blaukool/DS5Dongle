@@ -11,7 +11,7 @@ Protocol (see src/cmd.cpp / src/config.h):
       funcid 0x03          -> reconnect the USB device
 
 Config_body is a packed struct: uint8 config_version, float haptics_gain,
-then 13 uint8 fields. Total 18 bytes.
+then 16 uint8 fields. Total 21 bytes.
 
 Requires: pip install hidapi
 
@@ -77,6 +77,7 @@ FIELDS = [
     ("enable_wake",        "u8",    lambda v: v in (0, 1),       "0/1 (wake host on PS press)"),
     ("trigger_reduce",     "u8",    lambda v: 0 <= v <= 10,      "[0, 10] (0: auto)"),
     ("lock_volume",        "u8",    lambda v: v in (0, 1),       "0/1 (ignore the volume change from SetStateData(game or software))"),
+    ("suppress_single_player_led", "u8", lambda v: v in (0, 1),  "0/1 (hide player LED when only one indicator light is lit, default 1)"),
 ]
 FIELD_NAMES = [f[0] for f in FIELDS]
 # Little-endian, no padding -- matches __attribute__((packed)) Config_body.
